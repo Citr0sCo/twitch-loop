@@ -1,0 +1,60 @@
+name: Warm dependency cache
+
+# Builds this month's npm cache on main early on the 1st, so pull requests
+# and the merge queue can restore it instead of downloading every package.
+# Caches saved on main are visible to every branch.
+on:
+  schedule:
+    - cron: '0 3 1 * *'
+
+  workflow_dispatch:
+
+jobs:
+  install-fe:
+    runs-on: self-hosted
+    outputs:
+      cache-month: ${{ steps.cache-month.outputs.month }}
+    container:
+      image: node:22
+    defaults:
+      run:
+        working-directory: src/twitch-loop-web
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Get npm cache directory
+        id: npm-cache
+        run: echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+
+      - name: Get cache month
+        id: cache-month
+        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+
+      - name: Check for npm cache
+        id: lookup
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ steps.npm-cache.outputs.dir }}
+          key: ${{ runner.os }}-npm-${{ steps.cache-month.outputs.month }}-${{ hashFiles('src/twitch-loop-web/package-lock.json') }}
+          lookup-only: true
+
+      - name: Restore closest npm cache
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ steps.npm-cache.outputs.dir }}
+          key: ${{ runner.os }}-npm-${{ steps.cache-month.outputs.month }}-${{ hashFiles('src/twitch-loop-web/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-${{ steps.cache-month.outputs.month }}-
+
+      - name: Download dependencies
+        if: steps.lookup.outputs.cache-hit != 'true'
+        run: npm ci --prefer-offline --fetch-timeout=600000
+
+      - name: Save npm cache
+        if: steps.lookup.outputs.cache-hit != 'true' && github.event_name != 'merge_group'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ steps.npm-cache.outputs.dir }}
+          key: ${{ runner.os }}-npm-${{ steps.cache-month.outputs.month }}-${{ hashFiles('src/twitch-loop-web/package-lock.json') }}
