@@ -13,34 +13,81 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-fe:
+  install-fe:
     runs-on: self-hosted
     container: { image: node:22 }
     steps:
       - uses: actions/checkout@v5
-      - name: Cache npm
-        uses: actions/cache@v5
+      - name: Get npm cache directory
+        id: npm-cache
+        run: echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+      - name: Check for npm cache
+        id: lookup
+        uses: actions/cache/restore@v5
         with:
-          path: ~/.npm
+          path: ${{ steps.npm-cache.outputs.dir }}
+          key: ${{ runner.os }}-npm-${{ hashFiles('src/twitch-loop-web/package-lock.json') }}
+          lookup-only: true
+      - name: Restore closest npm cache
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ steps.npm-cache.outputs.dir }}
+          key: ${{ runner.os }}-npm-${{ hashFiles('src/twitch-loop-web/package-lock.json') }}
+          restore-keys: ${{ runner.os }}-npm-
+      - name: Download dependencies
+        if: steps.lookup.outputs.cache-hit != 'true'
+        working-directory: src/twitch-loop-web
+        run: npm ci --prefer-offline --fetch-timeout=600000
+      - name: Save npm cache
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ steps.npm-cache.outputs.dir }}
+          key: ${{ runner.os }}-npm-${{ hashFiles('src/twitch-loop-web/package-lock.json') }}
+
+  build-fe:
+    needs: install-fe
+    runs-on: self-hosted
+    container: { image: node:22 }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Get npm cache directory
+        id: npm-cache
+        run: echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+      - name: Restore npm packages
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ steps.npm-cache.outputs.dir }}
           key: ${{ runner.os }}-npm-${{ hashFiles('src/twitch-loop-web/package-lock.json') }}
           restore-keys: ${{ runner.os }}-npm-
       - name: Install dependencies
         working-directory: src/twitch-loop-web
-        run: npm ci --prefer-offline
+        run: npm ci --prefer-offline --fetch-timeout=600000
       - name: Build frontend
         working-directory: src/twitch-loop-web
         run: npm run build
 
   test-fe:
+    needs: install-fe
     runs-on: self-hosted
     container: { image: node:22 }
     env:
       CHROME_BIN: /usr/bin/chromium
     steps:
       - uses: actions/checkout@v5
+      - name: Get npm cache directory
+        id: npm-cache
+        run: echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+      - name: Restore npm packages
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ steps.npm-cache.outputs.dir }}
+          key: ${{ runner.os }}-npm-${{ hashFiles('src/twitch-loop-web/package-lock.json') }}
+          restore-keys: ${{ runner.os }}-npm-
       - name: Install dependencies
         working-directory: src/twitch-loop-web
-        run: npm ci --prefer-offline
+        run: npm ci --prefer-offline --fetch-timeout=600000
       - name: Install Chromium
         run: apt-get update && apt-get install --yes --no-install-recommends chromium
       - name: Test frontend
@@ -48,13 +95,23 @@ jobs:
         run: npm run test-ci
 
   lint-fe:
+    needs: install-fe
     runs-on: self-hosted
     container: { image: node:22 }
     steps:
       - uses: actions/checkout@v5
+      - name: Get npm cache directory
+        id: npm-cache
+        run: echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+      - name: Restore npm packages
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ steps.npm-cache.outputs.dir }}
+          key: ${{ runner.os }}-npm-${{ hashFiles('src/twitch-loop-web/package-lock.json') }}
+          restore-keys: ${{ runner.os }}-npm-
       - name: Install dependencies
         working-directory: src/twitch-loop-web
-        run: npm ci --prefer-offline
+        run: npm ci --prefer-offline --fetch-timeout=600000
       - name: Lint frontend
         working-directory: src/twitch-loop-web
         run: npm run lint
