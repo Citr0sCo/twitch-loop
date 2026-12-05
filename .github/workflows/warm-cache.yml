@@ -1,6 +1,6 @@
 name: Warm dependency cache
 
-# Builds this month's npm cache on main early on the 1st, so pull requests
+# Builds this month's yarn cache on main early on the 1st, so pull requests
 # and the merge queue can restore it instead of downloading every package.
 # Caches saved on main are visible to every branch.
 on:
@@ -23,38 +23,38 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Get npm cache directory
-        id: npm-cache
-        run: echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+      - name: Get yarn cache directory
+        id: yarn-cache
+        run: echo "dir=$(yarn cache dir)" >> "$GITHUB_OUTPUT"
 
       - name: Get cache month
         id: cache-month
         run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
 
-      - name: Check for npm cache
+      - name: Check for yarn cache
         id: lookup
         uses: actions/cache/restore@v5
         with:
-          path: ${{ steps.npm-cache.outputs.dir }}
-          key: ${{ runner.os }}-npm-${{ steps.cache-month.outputs.month }}-${{ hashFiles('src/twitch-loop-web/package-lock.json') }}
+          path: ${{ steps.yarn-cache.outputs.dir }}
+          key: ${{ runner.os }}-yarn-${{ steps.cache-month.outputs.month }}-${{ hashFiles('src/twitch-loop-web/yarn.lock') }}
           lookup-only: true
 
-      - name: Restore closest npm cache
+      - name: Restore closest yarn cache
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v5
         with:
-          path: ${{ steps.npm-cache.outputs.dir }}
-          key: ${{ runner.os }}-npm-${{ steps.cache-month.outputs.month }}-${{ hashFiles('src/twitch-loop-web/package-lock.json') }}
+          path: ${{ steps.yarn-cache.outputs.dir }}
+          key: ${{ runner.os }}-yarn-${{ steps.cache-month.outputs.month }}-${{ hashFiles('src/twitch-loop-web/yarn.lock') }}
           restore-keys: |
-            ${{ runner.os }}-npm-${{ steps.cache-month.outputs.month }}-
+            ${{ runner.os }}-yarn-${{ steps.cache-month.outputs.month }}-
 
       - name: Download dependencies
         if: steps.lookup.outputs.cache-hit != 'true'
-        run: npm ci --prefer-offline --fetch-timeout=600000
+        run: yarn --frozen-lockfile --prefer-offline --network-timeout 600000
 
-      - name: Save npm cache
+      - name: Save yarn cache
         if: steps.lookup.outputs.cache-hit != 'true' && github.event_name != 'merge_group'
         uses: actions/cache/save@v5
         with:
-          path: ${{ steps.npm-cache.outputs.dir }}
-          key: ${{ runner.os }}-npm-${{ steps.cache-month.outputs.month }}-${{ hashFiles('src/twitch-loop-web/package-lock.json') }}
+          path: ${{ steps.yarn-cache.outputs.dir }}
+          key: ${{ runner.os }}-yarn-${{ steps.cache-month.outputs.month }}-${{ hashFiles('src/twitch-loop-web/yarn.lock') }}
