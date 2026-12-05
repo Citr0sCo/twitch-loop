@@ -1,9 +1,9 @@
 FROM node:22-bookworm-slim AS angular-build
 WORKDIR /web-gui
-COPY src/twitch-loop-web/package*.json ./
-RUN npm ci
+COPY src/twitch-loop-web/package.json src/twitch-loop-web/yarn.lock ./
+RUN yarn --frozen-lockfile --network-timeout 600000
 COPY src/twitch-loop-web/ ./
-RUN npm run build
+RUN yarn run build
 
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS backend-build
 WORKDIR /src
