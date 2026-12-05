@@ -2,11 +2,16 @@ name: Build
 
 on:
   pull_request:
-    branches: [main]
+    branches:
+      - main
+
   push:
-    branches: [main]
+    branches:
+      - main
+
   merge_group:
-    types: [checks_requested]
+    types:
+      - checks_requested
 
 concurrency:
   group: build-${{ github.workflow }}-${{ github.head_ref || github.ref }}
@@ -15,12 +20,19 @@ concurrency:
 jobs:
   install-fe:
     runs-on: self-hosted
-    container: { image: node:22 }
+    container:
+      image: node:22
+    defaults:
+      run:
+        working-directory: src/twitch-loop-web
+
     steps:
       - uses: actions/checkout@v5
+
       - name: Get npm cache directory
         id: npm-cache
         run: echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+
       - name: Check for npm cache
         id: lookup
         uses: actions/cache/restore@v5
@@ -28,17 +40,20 @@ jobs:
           path: ${{ steps.npm-cache.outputs.dir }}
           key: ${{ runner.os }}-npm-${{ hashFiles('src/twitch-loop-web/package-lock.json') }}
           lookup-only: true
+
       - name: Restore closest npm cache
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v5
         with:
           path: ${{ steps.npm-cache.outputs.dir }}
           key: ${{ runner.os }}-npm-${{ hashFiles('src/twitch-loop-web/package-lock.json') }}
-          restore-keys: ${{ runner.os }}-npm-
+          restore-keys: |
+            ${{ runner.os }}-npm-
+
       - name: Download dependencies
         if: steps.lookup.outputs.cache-hit != 'true'
-        working-directory: src/twitch-loop-web
         run: npm ci --prefer-offline --fetch-timeout=600000
+
       - name: Save npm cache
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
@@ -49,92 +64,142 @@ jobs:
   build-fe:
     needs: install-fe
     runs-on: self-hosted
-    container: { image: node:22 }
+    container:
+      image: node:22
+    defaults:
+      run:
+        working-directory: src/twitch-loop-web
+
     steps:
       - uses: actions/checkout@v5
+
       - name: Get npm cache directory
         id: npm-cache
         run: echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+
       - name: Restore npm packages
         uses: actions/cache/restore@v5
         with:
           path: ${{ steps.npm-cache.outputs.dir }}
           key: ${{ runner.os }}-npm-${{ hashFiles('src/twitch-loop-web/package-lock.json') }}
-          restore-keys: ${{ runner.os }}-npm-
+          restore-keys: |
+            ${{ runner.os }}-npm-
+
       - name: Install dependencies
-        working-directory: src/twitch-loop-web
         run: npm ci --prefer-offline --fetch-timeout=600000
+
       - name: Build frontend
-        working-directory: src/twitch-loop-web
         run: npm run build
 
   test-fe:
     needs: install-fe
     runs-on: self-hosted
-    container: { image: node:22 }
+    container:
+      image: node:22
+    defaults:
+      run:
+        working-directory: src/twitch-loop-web
     env:
       CHROME_BIN: /usr/bin/chromium
+
     steps:
       - uses: actions/checkout@v5
+
       - name: Get npm cache directory
         id: npm-cache
         run: echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+
       - name: Restore npm packages
         uses: actions/cache/restore@v5
         with:
           path: ${{ steps.npm-cache.outputs.dir }}
           key: ${{ runner.os }}-npm-${{ hashFiles('src/twitch-loop-web/package-lock.json') }}
-          restore-keys: ${{ runner.os }}-npm-
+          restore-keys: |
+            ${{ runner.os }}-npm-
+
       - name: Install dependencies
-        working-directory: src/twitch-loop-web
         run: npm ci --prefer-offline --fetch-timeout=600000
+
       - name: Install Chromium
-        run: apt-get update && apt-get install --yes --no-install-recommends chromium
-      - name: Test frontend
-        working-directory: src/twitch-loop-web
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends chromium
+
+      - name: Test FE
         run: npm run test-ci
 
   lint-fe:
     needs: install-fe
     runs-on: self-hosted
-    container: { image: node:22 }
+    container:
+      image: node:22
+    defaults:
+      run:
+        working-directory: src/twitch-loop-web
+
     steps:
       - uses: actions/checkout@v5
+
       - name: Get npm cache directory
         id: npm-cache
         run: echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+
       - name: Restore npm packages
         uses: actions/cache/restore@v5
         with:
           path: ${{ steps.npm-cache.outputs.dir }}
           key: ${{ runner.os }}-npm-${{ hashFiles('src/twitch-loop-web/package-lock.json') }}
-          restore-keys: ${{ runner.os }}-npm-
+          restore-keys: |
+            ${{ runner.os }}-npm-
+
       - name: Install dependencies
-        working-directory: src/twitch-loop-web
         run: npm ci --prefer-offline --fetch-timeout=600000
-      - name: Lint frontend
-        working-directory: src/twitch-loop-web
+
+      - name: Lint FE
         run: npm run lint
 
   build-be:
     runs-on: self-hosted
-    container: { image: mcr.microsoft.com/dotnet/sdk:11.0 }
+    container:
+      image: mcr.microsoft.com/dotnet/sdk:11.0
+
     steps:
       - uses: actions/checkout@v5
-      - run: dotnet restore api/TwitchLoop.sln
-      - run: dotnet build api/TwitchLoop.sln --no-restore --configuration Release
+
+      - name: Restore backend
+        run: dotnet restore api/TwitchLoop.sln
+
+      - name: Build backend
+        run: >
+          dotnet build
+          api/TwitchLoop.sln
+          --no-restore
+          --configuration Release
 
   test-be:
     runs-on: self-hosted
-    container: { image: mcr.microsoft.com/dotnet/sdk:11.0 }
+    container:
+      image: mcr.microsoft.com/dotnet/sdk:11.0
+
     steps:
       - uses: actions/checkout@v5
-      - run: dotnet restore api/TwitchLoop.sln
-      - run: dotnet test api/TwitchLoop.sln --no-restore --configuration Release
+
+      - name: Restore backend
+        run: dotnet restore api/TwitchLoop.sln
+
+      - name: Test backend
+        run: >
+          dotnet test
+          api/TwitchLoop.sln
+          --no-restore
+          --configuration Release
 
   docker-test:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout code
+        uses: actions/checkout@v5
+
       - name: Build Docker image
         run: docker build --platform linux/amd64 -t twitch-loop .
